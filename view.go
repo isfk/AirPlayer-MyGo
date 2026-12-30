@@ -151,16 +151,10 @@ func (a *app) view() {
 		s.PaddingX(6), s.PaddingY(2),
 		s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.22)),
 	))
-	if runtime.GOOS == "darwin" {
-		ctx := ui.Current()
-		material := ctx.Vibrancy()
-		ctx.Root().Style(s.Dynamic(func() s.Attr {
-			if material.Get() {
-				return s.Background(s.Transparent)
-			}
-			return s.Attr{}
-		}))
-	}
+	// The window is always transparent: the shell below draws its own glass,
+	// and the theme's opaque root would show as a white backing behind the
+	// rounded corners and whenever the glass alpha is lowered.
+	ui.Current().Root().Style(s.Background(s.Transparent))
 	anim := func(d time.Duration) ui.Animation {
 		return ui.Animation{Duration: d, Ease: ui.EaseInOut}
 	}
@@ -351,14 +345,25 @@ func (a *app) viewDetails() {
 	ui.Show(func() bool { return a.geom().detail > 0 }, func() {
 		// Progress rail.
 		a.viewProgress()
-		// Add button.
-		ui.Box().Style(
+		// Add button: macOS opens one panel that takes files and folders;
+		// elsewhere the system dialog takes only one kind, so it opens a
+		// small menu to choose.
+		add := ui.Box().Style(
 			s.Position(s.Absolute), s.Left(329),
 			s.Top(func() float32 { return a.geom().rowH - 84 }),
 			s.Width(26), s.Height(26), s.Radius(6),
 			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 			s.Opacity(func() float32 { return a.geom().detail }),
-		).OnClick(func() { a.pickFiles() }).Tooltip("添加音频文件或文件夹").Label("添加音频文件或文件夹").Children(func() {
+		).Tooltip("添加音频文件或文件夹").Label("添加音频文件或文件夹")
+		if runtime.GOOS == "darwin" {
+			add.OnClick(func() { a.pickFiles() })
+		} else {
+			add.Menu(func(m *ui.Menu) {
+				m.Item("添加文件…").OnClick(func() { a.pickFilesDialog(false) })
+				m.Item("添加文件夹…").OnClick(func() { a.pickFilesDialog(true) })
+			})
+		}
+		add.Children(func() {
 			ui.Icon(iconPlus).Style(s.Width(16), s.Height(16), s.TextColor(white))
 		})
 		// Minimize to tray.

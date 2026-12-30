@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"log"
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -28,6 +29,12 @@ func start() {
 	x := area.x + (area.w-windowWidth)/2
 	y := area.y + (area.h-compactHeight)/2
 
+	// macOS uses the system HUD material; Windows draws its acrylic backdrop
+	// through the window attribute (see hover_windows.go).
+	vibrancy := mygo.VibrancyNone
+	if runtime.GOOS == "darwin" {
+		vibrancy = mygo.VibrancyHUD
+	}
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:           "AirPlayer",
 		Width:           windowWidth,
@@ -38,7 +45,7 @@ func start() {
 		DisableMaximize: true,
 		Frameless:       true,
 		Transparent:     true,
-		Vibrancy:        mygo.VibrancyHUD,
+		Vibrancy:        vibrancy,
 		CornerRadius:    13,
 		Content:         ui.View(a.view),
 	})
@@ -280,18 +287,35 @@ func (a *app) togglePin() {
 
 // --- import ---
 
+// pickFiles opens the macOS panel that accepts both audio files and folders.
 func (a *app) pickFiles() {
+	paths := pickOpenPanel()
+	if len(paths) > 0 {
+		a.importPaths(paths)
+	}
+}
+
+// pickFilesDialog opens the system picker for files or, with folder set,
+// for folders. Windows dialog only handles one kind at a time.
+func (a *app) pickFilesDialog(folder bool) {
+	opts := mygo.OpenDialogOptions{
+		Parent:      a.win,
+		ButtonLabel: "选择",
+		Multiple:    true,
+		Directory:   folder,
+	}
+	if folder {
+		opts.Title = "添加文件夹"
+	} else {
+		opts.Title = "添加音频文件"
+		opts.ButtonLabel = "打开"
+		opts.Filters = []mygo.FileFilter{{
+			Name:       "音频文件",
+			Extensions: []string{"mp3", "flac", "wav", "m4a", "aif", "aiff", "ogg"},
+		}}
+	}
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent:      a.win,
-			Title:       "添加音频文件或文件夹",
-			ButtonLabel: "打开",
-			Multiple:    true,
-			Filters: []mygo.FileFilter{{
-				Name:       "音频文件",
-				Extensions: []string{"mp3", "flac", "wav", "m4a", "aif", "aiff", "ogg"},
-			}},
-		})
+		paths, err := mygo.Dialog.Open(opts)
 		mygo.RunOnMain(func() {
 			if err != nil || a.quit || paths == nil {
 				return
