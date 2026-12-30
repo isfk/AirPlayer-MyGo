@@ -1,6 +1,6 @@
 # AirPlayer
 
-用 Go 和 [MyGo](https://mygo.run/zh) 原生 UI 写的 macOS 本地音乐播放器，是 [AirPlayer](https://github.com/isfk/AirPlayer) Swift 版的 1:1 重写：同一套窗口、界面与功能。
+用 Go 和 [MyGo](https://mygo.run/zh) 原生 UI 写的本地音乐播放器，支持 macOS 和 Windows。一个 392 宽的毛玻璃小窗装下播放条、播放列表、歌词和设置，切到迷你模式后可以一边看歌词一边做别的事。
 
 ## 界面预览
 
@@ -8,35 +8,36 @@
 
 从上到下依次是常规播放条、播放列表、歌词、透明度与模糊设置、迷你模式悬停控件和迷你模式滚动歌词。截取自实际运行的应用。
 
-## 与 Swift 版的对应
+## 功能
 
-- **窗口**：392 宽的透明无边框毛玻璃窗口（HUD 材质、圆角 13）。拖动到屏幕四角 32 点内会自动吸附，四角贴边后展开内容时向屏幕内侧生长。
-- **常规播放条**：封面、标题、状态行（`播放中 · 839/1212` 等）、上一首／播放／下一首、`+` 添加、置顶、进度条、播放模式、迷你模式、音量、收起到菜单栏、退出、三个面板入口（播放列表／歌词／均衡器）。
+- **窗口**：392 宽的透明无边框毛玻璃窗口（HUD 材质、圆角 13）。拖动到屏幕四角 32 点内会自动吸附（拖到物理屏幕边缘也算），贴底吸附后展开内容时向屏幕内侧生长。
+- **常规播放条**：封面、标题、状态行（`播放中 · 839/1212` 等）、上一首／播放／下一首、`+` 添加、置顶、进度条、播放模式、迷你模式、设置、音量、收起到菜单栏、退出、三个面板入口（播放列表／歌词／均衡器）。
 - **播放列表**：31 点行高，两位数序号（当前曲目显示 ●），当前曲目高亮，单击选中，双击播放，切歌时滚动到当前曲目。
 - **歌词**：优先读内嵌歌词，缺失时读同名 `.lrc`／`.txt`（支持 UTF-16 BOM）。带时间戳的歌词按播放进度高亮当前行并居中滚动；无时间戳就显示纯文本。
-- **均衡器**：与 Swift 版一致，只显示「当前播放器不支持均衡器。」。
-- **透明度与模糊**：迷你图标右侧的齿轮打开设置面板，两个滑杆实时调整玻璃底色不透明度与原生 HUD 模糊强度，松手即保存到 `~/Library/Application Support/airplayer/glass.json`。
+- **均衡器**：目前只显示「当前播放器不支持均衡器。」。
+- **透明度与模糊**：齿轮图标打开设置面板，两个滑杆实时调整玻璃底色不透明度与原生 HUD 模糊强度，松手即保存。
 - **迷你模式**：高 56；鼠标移入时显示控件，移出后控件滑出并显示滚动歌词（有歌词时），进度以浅蓝底色铺在左侧。
 - **播放**：顺序、列表循环、单曲循环、随机（默认随机）；支持 MP3、FLAC、WAV、AIFF、OGG、M4A。封面和歌词优先内嵌，缺失时找同目录同名文件。
-- **保存进度**：与 Swift 版共用 `~/Library/Application Support/airplayer/session.json`，退出后保留队列、当前曲目与进度，重启后恢复并保持暂停。
-- **系统集成**：菜单栏图标（显示 AirPlayer／退出 AirPlayer）、控制中心「正在播放」和媒体键、无 Dock 图标。
+- **保存进度**：退出后保留队列、当前曲目与进度，下次打开恢复到原处并保持暂停；玻璃设置单独保存。数据都在用户目录的 `Library/Application Support/airplayer/` 下（`session.json`、`glass.json`）。
+- **系统集成**：菜单栏图标（显示 AirPlayer／退出 AirPlayer）、控制中心「正在播放」和媒体键（macOS）、无 Dock 图标。
 
 ## 构建与运行
 
 需要 Go 1.27+。首次构建会按 `go.mod` 下载 MyGo 与解码器依赖。
 
 ```sh
-go test ./...          # 全部测试（UI 交互、播放、导入、会话、歌词、均衡器内核）
-go tool mygo dev       # 开发模式，编辑 .go 后自动重启
-go tool mygo build     # 打包到 build/darwin-arm64/AirPlayer.app
+go test ./...                          # 全部测试（UI 交互、播放、导入、会话、歌词、均衡器内核）
+go tool mygo dev                       # 开发模式，编辑 .go 后自动重启
+go tool mygo build                     # macOS：build/darwin-arm64/AirPlayer.app（附 DMG）
+go tool mygo build -platform windows/amd64   # Windows：AirPlayer.exe（装有 NSIS 时附安装程序）
 ```
 
-默认窗口位置在屏幕中央，首次启动会读取已有的 `session.json`（如果 Swift 版留下了记录，会直接恢复那份队列，并保持暂停）。
+默认窗口位置在屏幕中央，启动时会读取已有的 `session.json` 恢复上次队列并保持暂停。
 
 ## 平台
 
 - **macOS**：Apple Silicon，macOS 14 或更新版本；发布页提供 ZIP（附 SHA-256）和 DMG。
-- **Windows**：Windows 10/11 x64；发布页提供 `AirPlayer-版本号-Windows-x64.zip`（解压运行 `AirPlayer.exe`）、安装程序（CI 里有 NSIS 时会生成 `airplayer-setup-版本号-amd64.exe`）和校验文件。
+- **Windows**：Windows 10/11 x64；发布页提供 `AirPlayer-版本号-Windows-x64.zip`（解压运行 `AirPlayer.exe`）、安装程序（构建机有 NSIS 时会生成 `airplayer-setup-版本号-amd64.exe`）和校验文件。
 
 ## 自动构建与发布
 

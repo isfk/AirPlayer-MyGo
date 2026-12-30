@@ -26,7 +26,7 @@ func audioFormat(path string) string {
 	return ""
 }
 
-// inspect mirrors the Swift URLResourceValues checks: no symlinks, hidden
+// inspect checks the file attributes: no symlinks, hidden
 // files or packages. Reports whether the entry is readable.
 func inspect(path string) (info os.FileInfo, hidden bool, ok bool, readErr bool) {
 	if strings.HasPrefix(filepath.Base(path), ".") {
@@ -111,7 +111,7 @@ func naturalCompare(a, b string) int {
 	return 0
 }
 
-// scanSelection mirrors Swift AudioImport: it preserves selection order and
+// scanSelection preserves selection order and
 // duplicates, and sorts only within each folder.
 func scanSelection(selection []string) (files []track, hadReadError bool) {
 	for _, root := range selection {

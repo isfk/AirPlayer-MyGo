@@ -32,7 +32,7 @@ func loadLyrics(audioPath string) []lyricLine {
 			return lines
 		}
 	}
-	// Swift also reads plain .txt sidecars, UTF-8 or UTF-16 with a BOM.
+	// Plain .txt sidecars are read too, UTF-8 or UTF-16 with a BOM.
 	for _, ext := range sidecarExts(".txt") {
 		raw := readSidecar(base+ext, maxLyrics)
 		if len(raw) == 0 {
