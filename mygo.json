@@ -2,6 +2,6 @@
   "name": "AirPlayer",
   "slug": "airplayer",
   "identifier": "cn.isfk.cn.airplayer.mygo",
-  "version": "0.1.32",
+  "version": "0.1.33",
   "out": "build"
 }

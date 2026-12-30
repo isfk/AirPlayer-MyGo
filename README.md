@@ -33,11 +33,16 @@ go tool mygo build     # 打包到 build/darwin-arm64/AirPlayer.app
 
 默认窗口位置在屏幕中央，首次启动会读取已有的 `session.json`（如果 Swift 版留下了记录，会直接恢复那份队列，并保持暂停）。
 
+## 平台
+
+- **macOS**：Apple Silicon，macOS 14 或更新版本；发布页提供 ZIP（附 SHA-256）和 DMG。
+- **Windows**：Windows 10/11 x64；发布页提供 `AirPlayer-版本号-Windows-x64.zip`（解压运行 `AirPlayer.exe`）、安装程序（CI 里有 NSIS 时会生成 `airplayer-setup-版本号-amd64.exe`）和校验文件。
+
 ## 自动构建与发布
 
-推送到 `main`、提交 PR 或手动运行 Actions 都会在 macOS 上运行 `go vet`、`go test ./...`，然后执行 `go tool mygo build` 并打包应用、ZIP（附 SHA-256）与 DMG，从该次运行的 Artifacts 下载（保留 7 天）。
+推送到 `main`、提交 PR 或手动运行 Actions 都会运行 `go vet`、`go test ./...`，并分别在 macOS（`go tool mygo build` → 应用、ZIP+SHA-256、DMG）和 Windows（`go tool mygo build -platform windows/amd64` → ZIP+SHA-256、安装程序）上打包，从该次运行的 Artifacts 下载（保留 7 天）。
 
-只有本仓库的 `main` 推送会发布：工作流读取 `mygo.json` 的 `version`，首次遇到未发布的版本时，为触发构建的提交创建 `v版本号` 标签并上传 ZIP 和校验文件到 Release；已有 Release（含草稿）不会覆盖。发布下一版时请更新 `mygo.json` 里的版本号。
+只有本仓库的 `main` 推送会发布：工作流读取 `mygo.json` 的 `version`，首次遇到未发布的版本时，为触发构建的提交创建 `v版本号` 标签并把 macOS 与 Windows 产物上传到 Release；已有 Release（含草稿）不会覆盖。发布下一版时请更新 `mygo.json` 里的版本号。
 
 ## 代码结构
 

@@ -49,8 +49,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Vet and test
+        run: |
+          go version
+          go vet ./...
+          go test ./...
+      - name: Build and package
+        id: package
+        shell: pwsh
+        run: |
+          go tool mygo build -platform windows/amd64 -o dist
+          $version = (Get-Content mygo.json | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force out | Out-Null
+          Compress-Archive -Path dist/windows-amd64/* -DestinationPath "out/AirPlayer-$version-Windows-x64.zip" -Force
+          $hash = (Get-FileHash "out/AirPlayer-$version-Windows-x64.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  AirPlayer-$version-Windows-x64.zip" | Set-Content -Encoding ascii "out/AirPlayer-$version-Windows-x64.zip.sha256"
+          $setup = Get-ChildItem dist/windows-amd64 -Filter "*setup*.exe" -ErrorAction SilentlyContinue
+          if ($setup) { Copy-Item $setup.FullName out/ }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirPlayer-${{ steps.package.outputs.version }}-windows-${{ github.run_attempt }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    needs: build
+    needs: [build, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'isfk/AirPlayer-MyGo' && !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -65,6 +103,10 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: AirPlayer-${{ needs.build.outputs.version }}-${{ needs.build.outputs.attempt }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: AirPlayer-${{ needs.windows.outputs.version }}-windows-${{ needs.build.outputs.attempt }}
+          path: win
       - name: Publish only a new version from this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,7 +115,9 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"
           zip="AirPlayer-$VERSION-macOS-arm64.zip"
+          wzip="AirPlayer-$VERSION-Windows-x64.zip"
           sha256sum -c "$zip.sha256"
+          (cd win && sha256sum -c "$wzip.sha256")
           repo="repos/$GH_REPO"
           # Include drafts; an API error must not be mistaken for absence.
           releases=$(gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name')
@@ -90,8 +134,10 @@ jobs:
             echo "::error::$tag already exists at $sha; refusing to publish a different build."
             exit 1
           fi
+          shopt -s nullglob
+          assets=("$zip" "$zip.sha256" "win/$wzip" "win/$wzip.sha256" win/*.exe)
           notes=$(printf '%s\n\n%s\n' \
-            'Apple Silicon · macOS 14+。用 Go 和 MyGo 原生 UI 构建的 AirPlayer。解压后把 AirPlayer.app 拖进「应用程序」；首次打开若被 Gatekeeper 拦住，到「系统设置 → 隐私与安全性」点「仍要打开」。' \
+            'Apple Silicon · macOS 14+；Windows 10/11 x64。用 Go 和 MyGo 原生 UI 构建的 AirPlayer。macOS 解压后把 AirPlayer.app 拖进「应用程序」；首次打开若被 Gatekeeper 拦住，到「系统设置 → 隐私与安全性」点「仍要打开」。' \
             '[![Powered by Alma](https://alma.now/badge.svg)](https://alma.now)')
-          gh release create "$tag" "$zip" "$zip.sha256" --verify-tag --target "$GITHUB_SHA" \
+          gh release create "$tag" "${assets[@]}" --verify-tag --target "$GITHUB_SHA" \
             --title "AirPlayer $VERSION" --notes "$notes"
