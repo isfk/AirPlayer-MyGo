@@ -1,17 +1,30 @@
 package main
 
 import (
+	"runtime"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
+// closeEngine releases audio files; Windows keeps them locked until the
+// stream's reader goroutine lets go.
+func closeEngine(a *app) {
+	a.engine.close()
+	if runtime.GOOS == "windows" {
+		time.Sleep(150 * time.Millisecond)
+	}
+}
+
 func newTestApp(t *testing.T) (*app, *ui.Tester) {
 	t.Helper()
 	a := newApp()
 	tt := ui.NewTester(a.view, windowWidth, compactHeight)
-	t.Cleanup(tt.Close)
+	t.Cleanup(func() {
+		closeEngine(a)
+		tt.Close()
+	})
 	return a, tt
 }
 

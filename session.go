@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -37,7 +38,11 @@ func newSessionStore() *sessionStore {
 }
 
 func fileURLString(path string) string {
-	u := url.URL{Scheme: "file", Path: path}
+	p := filepath.ToSlash(path)
+	if runtime.GOOS == "windows" && !strings.HasPrefix(p, "/") {
+		p = "/" + p // file:///C:/...
+	}
+	u := url.URL{Scheme: "file", Path: p}
 	return u.String()
 }
 
@@ -54,6 +59,12 @@ func urlPath(entry string) (string, bool) {
 	path := u.Path
 	if !strings.HasPrefix(path, "/") || strings.ContainsRune(path, 0) {
 		return "", false
+	}
+	if runtime.GOOS == "windows" {
+		if len(path) >= 3 && path[0] == '/' && path[2] == ':' {
+			path = path[1:]
+		}
+		path = filepath.FromSlash(path)
 	}
 	return path, true
 }

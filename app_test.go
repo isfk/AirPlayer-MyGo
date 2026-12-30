@@ -67,8 +67,8 @@ func TestImportOrderingAndMessages(t *testing.T) {
 	for _, f := range files {
 		names = append(names, filepath.Join(filepath.Base(filepath.Dir(f.path)), filepath.Base(f.path)))
 	}
-	want := []string{"sub/1.wav", filepath.Join(filepath.Base(dir), "track2.wav"), filepath.Join(filepath.Base(dir), "track10.wav")}
-	if len(names) != 3 || names[0] != "sub/1.wav" || filepath.Base(names[1]) != "track2.wav" || filepath.Base(names[2]) != "track10.wav" {
+	want := []string{filepath.Join("sub", "1.wav"), filepath.Join(filepath.Base(dir), "track2.wav"), filepath.Join(filepath.Base(dir), "track10.wav")}
+	if len(names) != 3 || names[0] != want[0] || names[1] != want[1] || names[2] != want[2] {
 		t.Fatalf("scan order = %v (want %v)", names, want)
 	}
 
@@ -189,7 +189,7 @@ func TestSessionRoundTrip(t *testing.T) {
 	app1.load(1, false)
 	app1.seekFraction(0.25)
 	s.checkpoint(app1, true)
-	app1.engine.close()
+	closeEngine(app1)
 
 	app2 := newApp()
 	s2 := &sessionStore{file: s.file}
@@ -201,7 +201,7 @@ func TestSessionRoundTrip(t *testing.T) {
 	if got := app2.sElapsed.Peek().Seconds(); got < 0.3 || got > 0.7 {
 		t.Fatalf("restored elapsed = %v", got)
 	}
-	app2.engine.close()
+	closeEngine(app2)
 
 	// Missing file is skipped while keeping the saved selection if possible.
 	if err := os.Remove(b); err != nil {
@@ -213,7 +213,7 @@ func TestSessionRoundTrip(t *testing.T) {
 	if len(app3.queue) != 1 || app3.index != 0 || app3.state != stPaused {
 		t.Fatalf("restore missing: queue=%d index=%d state=%v", len(app3.queue), app3.index, app3.state)
 	}
-	app3.engine.close()
+	closeEngine(app3)
 }
 
 func TestLyricsAndCoverSidecars(t *testing.T) {
@@ -280,7 +280,7 @@ func TestPlaylistInteraction(t *testing.T) {
 	if app.index != 1 {
 		t.Fatalf("double click index = %d", app.index)
 	}
-	app.engine.close()
+	closeEngine(app)
 }
 
 func TestMiniLyricLane(t *testing.T) {
@@ -324,7 +324,7 @@ func TestMiniLyricLane(t *testing.T) {
 	if a.geom().hasLyric {
 		t.Fatal("lyric lane should yield to controls while hovered")
 	}
-	a.engine.close()
+	closeEngine(a)
 }
 
 func TestPlaylistActiveWindowSelectionNotBright(t *testing.T) {
