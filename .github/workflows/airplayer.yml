@@ -1,0 +1,97 @@
+name: AirPlayer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Vet and test
+        run: |
+          go version
+          go vet ./...
+          go test ./...
+      - name: Build and package
+        id: package
+        run: |
+          set -euo pipefail
+          go tool mygo build -o "$RUNNER_TEMP/dist"
+          version=$(python3 -c "import json; print(json.load(open('mygo.json'))['version'])")
+          app="$RUNNER_TEMP/dist/darwin-arm64/AirPlayer.app"
+          zip="AirPlayer-$version-macOS-arm64.zip"
+          mkdir -p "$RUNNER_TEMP/out"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/out/$zip"
+          (cd "$RUNNER_TEMP/out" && shasum -a 256 "$zip" > "$zip.sha256")
+          cp "$RUNNER_TEMP/dist/darwin-arm64/airplayer-$version-arm64.dmg" "$RUNNER_TEMP/out/"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirPlayer-${{ steps.package.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'isfk/AirPlayer-MyGo' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: airplayer-mygo-release-${{ needs.build.outputs.version }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: AirPlayer-${{ needs.build.outputs.version }}-${{ needs.build.outputs.attempt }}
+      - name: Publish only a new version from this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          zip="AirPlayer-$VERSION-macOS-arm64.zip"
+          sha256sum -c "$zip.sha256"
+          repo="repos/$GH_REPO"
+          # Include drafts; an API error must not be mistaken for absence.
+          releases=$(gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$releases"; then
+            echo "$tag already has a release; leaving it untouched."
+            exit 0
+          fi
+          ref="refs/tags/$tag"
+          sha=$(gh api "$repo/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"$ref\") | .object.sha")
+          if [[ -z "$sha" ]]; then
+            # Atomic create only: a concurrent tag creation fails rather than moving it.
+            gh api --method POST "$repo/git/refs" -f ref="$ref" -f sha="$GITHUB_SHA"
+          elif [[ "$sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::$tag already exists at $sha; refusing to publish a different build."
+            exit 1
+          fi
+          notes=$(printf '%s\n\n%s\n' \
+            'Apple Silicon · macOS 14+。用 Go 和 MyGo 原生 UI 构建的 AirPlayer。解压后把 AirPlayer.app 拖进「应用程序」；首次打开若被 Gatekeeper 拦住，到「系统设置 → 隐私与安全性」点「仍要打开」。' \
+            '[![Powered by Alma](https://alma.now/badge.svg)](https://alma.now)')
+          gh release create "$tag" "$zip" "$zip.sha256" --verify-tag --target "$GITHUB_SHA" \
+            --title "AirPlayer $VERSION" --notes "$notes"

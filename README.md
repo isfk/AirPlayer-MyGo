@@ -1,0 +1,52 @@
+# AirPlayer
+
+用 Go 和 [MyGo](https://mygo.run/zh) 原生 UI 写的 macOS 本地音乐播放器，是 [AirPlayer](https://github.com/isfk/AirPlayer) Swift 版的 1:1 重写：同一套窗口、界面与功能。
+
+## 与 Swift 版的对应
+
+- **窗口**：392 宽的透明无边框毛玻璃窗口（HUD 材质、圆角 13）。拖动到屏幕四角 32 点内会自动吸附，四角贴边后展开内容时向屏幕内侧生长。
+- **常规播放条**：封面、标题、状态行（`播放中 · 839/1212` 等）、上一首／播放／下一首、`+` 添加、置顶、进度条、播放模式、迷你模式、音量、收起到菜单栏、退出、三个面板入口（播放列表／歌词／均衡器）。
+- **播放列表**：31 点行高，两位数序号（当前曲目显示 ●），当前曲目高亮，单击选中，双击播放，切歌时滚动到当前曲目。
+- **歌词**：优先读内嵌歌词，缺失时读同名 `.lrc`／`.txt`（支持 UTF-16 BOM）。带时间戳的歌词按播放进度高亮当前行并居中滚动；无时间戳就显示纯文本。
+- **均衡器**：与 Swift 版一致，只显示「当前播放器不支持均衡器。」。
+- **透明度与模糊**：迷你图标右侧的齿轮打开设置面板，两个滑杆实时调整玻璃底色不透明度与原生 HUD 模糊强度，松手即保存到 `~/Library/Application Support/airplayer/glass.json`。
+- **迷你模式**：高 56；鼠标移入时显示控件，移出后控件滑出并显示滚动歌词（有歌词时），进度以浅蓝底色铺在左侧。
+- **播放**：顺序、列表循环、单曲循环、随机（默认随机）；支持 MP3、FLAC、WAV、AIFF、OGG、M4A。封面和歌词优先内嵌，缺失时找同目录同名文件。
+- **保存进度**：与 Swift 版共用 `~/Library/Application Support/airplayer/session.json`，退出后保留队列、当前曲目与进度，重启后恢复并保持暂停。
+- **系统集成**：菜单栏图标（显示 AirPlayer／退出 AirPlayer）、控制中心「正在播放」和媒体键、无 Dock 图标。
+
+## 构建与运行
+
+需要 Go 1.27+。首次构建会按 `go.mod` 下载 MyGo 与解码器依赖。
+
+```sh
+go test ./...          # 全部测试（UI 交互、播放、导入、会话、歌词、均衡器内核）
+go tool mygo dev       # 开发模式，编辑 .go 后自动重启
+go tool mygo build     # 打包到 build/darwin-arm64/AirPlayer.app
+```
+
+默认窗口位置在屏幕中央，首次启动会读取已有的 `session.json`（如果 Swift 版留下了记录，会直接恢复那份队列，并保持暂停）。
+
+## 自动构建与发布
+
+推送到 `main`、提交 PR 或手动运行 Actions 都会在 macOS 上运行 `go vet`、`go test ./...`，然后执行 `go tool mygo build` 并打包应用、ZIP（附 SHA-256）与 DMG，从该次运行的 Artifacts 下载（保留 7 天）。
+
+只有本仓库的 `main` 推送会发布：工作流读取 `mygo.json` 的 `version`，首次遇到未发布的版本时，为触发构建的提交创建 `v版本号` 标签并上传 ZIP 和校验文件到 Release；已有 Release（含草稿）不会覆盖。发布下一版时请更新 `mygo.json` 里的版本号。
+
+## 代码结构
+
+| 文件 | 内容 |
+| --- | --- |
+| `main.go` | 启动、窗口、托盘、导入、拖动、高度应用 |
+| `state.go` | 播放状态机（队列、模式、切歌、进度） |
+| `view.go` / `view_body.go` / `icons.go` / `lyricview.go` | MyGo 原生 UI：播放条、迷你模式、三个面板、歌词排版；图标来自 Lucide（ISC） |
+| `geometry.go` | 四角吸附与底部贴边判断 |
+| `session.go` | 会话保存与恢复 |
+| `media.go` | 媒体键与「正在播放」 |
+| `import.go` | 文件／文件夹扫描与排序 |
+| `playback.go` / `eq_stream.go` / `eq.go` | MyGo 音频流播放与（旁路的）均衡器内核 |
+| `metadata.go` / `metadata_id3.go` / `lyrics.go` | 内嵌封面／歌词读取与 LRC 解析 |
+| `glass.go` | 透明度与模糊设置的读写 |
+| `hover_darwin.go` | macOS 后台悬停监听、深色 HUD 外观与模糊强度 |
+
+[![Powered by Alma](https://alma.now/badge.svg)](https://alma.now)
