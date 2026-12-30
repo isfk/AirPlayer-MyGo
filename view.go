@@ -121,8 +121,9 @@ func (a *app) applyHeight(h int) {
 		a.lastWinH = h
 		return
 	}
-	area := a.workAreaFor(f)
-	bottom := anchoredBelow(f, area)
+	d := a.displayFor(f)
+	area := d.area
+	bottom := anchoredBelow(f, d)
 	ny := f.y
 	if bottom {
 		ny = f.y + f.h - h

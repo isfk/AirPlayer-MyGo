@@ -22,52 +22,65 @@ func absInt(v int) int {
 	return v
 }
 
-// displayWorkAreas returns the work area of every display. Outside a real
-// window (tests) it answers a single synthetic display so view logic that
-// consults the screen never blocks on the app loop.
-func (a *app) displayWorkAreas() []rect {
+// disp is one display: its full bounds and its work area, in top-left
+// screen coordinates.
+type disp struct {
+	area, bounds rect
+}
+
+// displayList returns every display. Outside a real window (tests) it answers
+// a synthetic display so view logic that consults the screen never blocks on
+// the app loop.
+func (a *app) displayList() []disp {
 	if a.win == nil {
-		return []rect{{0, 0, 1470, 956}}
+		return []disp{{rect{0, 33, 1405, 923}, rect{0, 0, 1470, 956}}}
 	}
-	var out []rect
+	var out []disp
 	for _, d := range mygo.Screen.Displays() {
-		out = append(out, fromMygo(d.WorkArea))
+		out = append(out, disp{fromMygo(d.WorkArea), fromMygo(d.Bounds)})
 	}
 	return out
 }
 
-// workAreaFor returns the work area of the display that holds the largest
-// part of the frame, as AppKit's screen does.
-func (a *app) workAreaFor(frame rect) rect {
-	displays := a.displayWorkAreas()
+// displayFor returns the display that holds the largest part of the frame,
+// as AppKit's screen does.
+func (a *app) displayFor(frame rect) disp {
+	displays := a.displayList()
 	best := -1
-	var bestArea rect
-	for _, area := range displays {
+	var bestD disp
+	for _, d := range displays {
+		area := d.area
 		ix := max(0, min(frame.right(), area.right())-max(frame.x, area.x))
 		iy := max(0, min(frame.bottom(), area.bottom())-max(frame.y, area.y))
 		if overlap := ix * iy; overlap > best {
 			best = overlap
-			bestArea = area
+			bestD = d
 		}
 	}
 	if best >= 0 {
-		return bestArea
+		return bestD
 	}
 	if len(displays) > 0 {
 		return displays[0]
 	}
-	return rect{0, 0, 1470, 956}
+	return disp{rect{0, 33, 1405, 923}, rect{0, 0, 1470, 956}}
 }
 
-// snapTarget mirrors CornerSnap.target in top-left screen coordinates.
-func snapTarget(frame, area rect) (int, int, bool) {
+// snapTarget mirrors CornerSnap.target in top-left screen coordinates. The
+// corner is measured against the work area, but proximity also counts when
+// the window is pushed against the physical display edge: a window dragged
+// hard into a screen corner ends up under the menu bar or the Dock strip,
+// more than 32 points from the work area's corner.
+func snapTarget(frame rect, d disp) (int, int, bool) {
+	area, bounds := d.area, d.bounds
 	if area.w <= 0 || area.h <= 0 {
 		return 0, 0, false
 	}
-	axis := func(low, high, start, end, size int) (int, bool) {
+	axis := func(low, high, start, end, bStart, bEnd, size int) (int, bool) {
 		a := absInt(low - start)
 		b := absInt(high - end)
-		if min(a, b) > 32 {
+		near := min(a, b) <= 32 || absInt(low-bStart) <= 32 || absInt(high-bEnd) <= 32
+		if !near {
 			return 0, false
 		}
 		room := (end - start) - size
@@ -77,8 +90,8 @@ func snapTarget(frame, area rect) (int, int, bool) {
 		}
 		return start + room - margin, true
 	}
-	x, okX := axis(frame.x, frame.right(), area.x, area.right(), frame.w)
-	y, okY := axis(frame.y, frame.bottom(), area.y, area.bottom(), frame.h)
+	x, okX := axis(frame.x, frame.right(), area.x, area.right(), bounds.x, bounds.right(), frame.w)
+	y, okY := axis(frame.y, frame.bottom(), area.y, area.bottom(), bounds.y, bounds.bottom(), frame.h)
 	if !okX || !okY {
 		return 0, 0, false
 	}
@@ -88,9 +101,9 @@ func snapTarget(frame, area rect) (int, int, bool) {
 	return x, y, true
 }
 
-func anchoredBelow(frame, area rect) bool {
-	tx, ty, ok := snapTarget(frame, area)
-	return ok && tx == frame.x && ty == frame.y && area.bottom()-frame.bottom() <= cornerInset
+func anchoredBelow(frame rect, d disp) bool {
+	tx, ty, ok := snapTarget(frame, d)
+	return ok && tx == frame.x && ty == frame.y && d.area.bottom()-frame.bottom() <= cornerInset
 }
 
 // snapAfterDrag pulls the window to the nearest screen corner when a drag
@@ -102,8 +115,8 @@ func (a *app) snapAfterDrag() {
 	x, y := a.win.Position()
 	w, h := a.win.Size()
 	frame := rect{x, y, w, h}
-	area := a.workAreaFor(frame)
-	if tx, ty, ok := snapTarget(frame, area); ok && (tx != x || ty != y) {
+	d := a.displayFor(frame)
+	if tx, ty, ok := snapTarget(frame, d); ok && (tx != x || ty != y) {
 		a.win.SetPosition(tx, ty)
 	}
 }

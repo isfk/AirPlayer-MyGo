@@ -220,9 +220,10 @@ func (a *app) frame() rect {
 
 func (a *app) availableBody() int {
 	f := a.frame()
-	area := a.workAreaFor(f)
+	d := a.displayFor(f)
+	area := d.area
 	var avail int
-	if anchoredBelow(f, area) {
+	if anchoredBelow(f, d) {
 		avail = area.h - 2*cornerInset - compactHeight
 	} else {
 		avail = f.bottom() - area.y - compactHeight
